@@ -200,6 +200,7 @@ class Settings(BaseSettings):
     files_maintenance_interval_seconds: int = 60
     files_maintenance_batch_size: int = 100
     files_cleanup_safety_seconds: int = 300
+    clamav_enabled: bool = True
     clamav_host: str = "clamav"
     clamav_port: int = 3310
 

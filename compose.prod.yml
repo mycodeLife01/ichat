@@ -111,7 +111,7 @@ services:
       FILES_PREVIEW_LLM_ACCESS_KEY_ID: ""
       FILES_PREVIEW_LLM_SECRET_ACCESS_KEY: ""
     # Executes email and finite LLM tasks (conversation titles). Safe to scale to N.
-    command: ["celery", "-A", "app.tasks.celery_app", "worker", "--loglevel=info"]
+    command: ["celery", "-A", "app.tasks.celery_app", "worker", "--loglevel=info", "--autoscale=4,1"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -137,7 +137,7 @@ services:
       FILES_PREVIEW_API_SECRET_ACCESS_KEY: ""
       FILES_PREVIEW_LLM_ACCESS_KEY_ID: ""
       FILES_PREVIEW_LLM_SECRET_ACCESS_KEY: ""
-    command: ["celery", "-A", "app.tasks.celery_app", "worker", "--loglevel=info", "--queues=media", "--concurrency=2"]
+    command: ["celery", "-A", "app.tasks.celery_app", "worker", "--loglevel=info", "--queues=media", "--autoscale=2,1"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -146,6 +146,8 @@ services:
 
   clamav:
     image: clamav/clamav:1.4
+    deploy:
+      replicas: ${CLAMAV_REPLICAS:-1}
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/usr/local/bin/ichat-clamav-entrypoint.sh"]
     environment:
@@ -201,6 +203,7 @@ services:
       FILES_CLEANUP_SAFETY_SECONDS: ${FILES_CLEANUP_SAFETY_SECONDS:-300}
       FILES_DETACHED_RETENTION_SECONDS: ${FILES_DETACHED_RETENTION_SECONDS:-2592000}
       CONVERSATION_DELETION_RETENTION_SECONDS: ${CONVERSATION_DELETION_RETENTION_SECONDS:-2592000}
+      CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
       CLAMAV_HOST: clamav
       CLAMAV_PORT: ${CLAMAV_PORT:-3310}
       CLAMAV_TIMEOUT_SECONDS: ${CLAMAV_TIMEOUT_SECONDS:-30}
@@ -218,7 +221,7 @@ services:
       WORKER_HEARTBEAT_INTERVAL_SECONDS: "10"
       SUMMARY_PROVIDER_NAME: deepseek
       SUMMARY_MODEL: disabled
-    command: ["celery", "-A", "app.tasks.celery_app", "worker", "--loglevel=info", "--queues=files", "--concurrency=2", "--prefetch-multiplier=1", "--max-tasks-per-child=${FILES_WORKER_MAX_TASKS_PER_CHILD:-50}"]
+    command: ["celery", "-A", "app.tasks.celery_app", "worker", "--loglevel=info", "--queues=files", "--autoscale=2,1", "--prefetch-multiplier=1", "--max-tasks-per-child=${FILES_WORKER_MAX_TASKS_PER_CHILD:-50}"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -226,6 +229,7 @@ services:
         condition: service_healthy
       clamav:
         condition: service_healthy
+        required: ${CLAMAV_ENABLED:-true}
 
   celery-beat:
     image: ghcr.io/${GITHUB_REPO:-mycodelife01/ichat}:latest

@@ -170,8 +170,17 @@ CLAMAV_SIGNATURE_MAX_AGE_SECONDS=172800
 ClamAV 容器通过仓库内的启动脚本先同步执行一次 `freshclam`，成功或重试耗尽后才启动
 clamd，避免持久卷中的旧病毒库与 clamd 并发加载。健康检查同时比较 clamd 内存版本与
 磁盘版本，并按 `CLAMAV_SIGNATURE_MAX_AGE_SECONDS` 校验签名时间；仅能响应 `PING` 或
-普通扫描不足以进入 healthy。`file-worker` 继续依赖该健康状态启动，因此不能删除
+普通扫描不足以进入 healthy。默认启用扫描时，`file-worker` 依赖该健康状态启动，因此不能删除
 `deploy/clamav` 脚本挂载，也不能把健康检查退回单纯的 `clamdscan --ping`。
+
+仅在个人部署明确接受新附件不再接受病毒扫描的风险时，才在生产 `.env` 中同时设置
+`CLAMAV_ENABLED=false` 和 `CLAMAV_REPLICAS=0`。先用支持此开关的镜像重建
+`file-worker`，确认上传处理正常后再把 `clamav` 缩到零。保留格式、大小、完整性校验及
+受限解析。恢复时设回 `true` 和 `1`，先启动 `clamav` 并等待健康检查通过，再重建
+`file-worker`。重新启用不会补扫此前已入库的附件。
+
+生产 Celery 使用进程池自动扩缩，邮件和标题为 1–4 个子进程，头像与文件各为 1–2 个。
+空闲后首次并发处理可能需要等待子进程启动。
 
 compose 的环境覆盖是安全边界的一部分：API 会清空 file-worker 与 preview LLM 凭证；普通 LLM worker 只保留 preview LLM 读凭证并显式清空 staging/canonical 配置及其他 files 凭证；邮件/标题 worker、media-worker 和 beat 清空全部五组 files 凭证；file-worker 不使用通用 `env_file`，固定 `FILE_UPLOAD_ENABLED=false`，只持有自己的 worker 凭证、三个私有 bucket、PG/broker 和 ClamAV 连接。这里的 `false` 只代表它不创建 API 上传会话，**不会**阻止它按 PostgreSQL 事实排空已有上传、preview backfill、回收或删除补偿。数据库模型目录启用视觉模型时，LLM Worker 启动门禁直接读取数据库目录并要求 preview LLM 凭据，不再依赖旧 `OPENAI_VISION_MODELS`；因此删除 provider ENV 配置时必须保留这组静态存储凭据。
 
