@@ -125,10 +125,11 @@ def process_upload(
             if len(source) != declared_size:
                 raise FileProcessingError("object_changed")
         source_hash = sha256(source).hexdigest()
-        with observe_file_phase("clamav", upload_id=str(public_id)):
-            verdict = scanner.scan(source)
-            if verdict == ScanVerdict.INFECTED:
-                raise FileProcessingError("malware_detected")
+        if settings.clamav_enabled:
+            with observe_file_phase("clamav", upload_id=str(public_id)):
+                verdict = scanner.scan(source)
+                if verdict == ScanVerdict.INFECTED:
+                    raise FileProcessingError("malware_detected")
         with observe_file_phase("parse", upload_id=str(public_id)):
             processed = parser.parse(source, policy_for_filename(filename))
             if processed.original.content != source:

@@ -185,6 +185,32 @@ def test_processing_success_commits_asset_manifest_and_quota_atomically(
         assert storage.promoted_originals
 
 
+@pytest.mark.parametrize(
+    ("content", "expected"), [(b"document body", "succeeded"), (b"bad\x00text", "rejected")]
+)
+def test_disabling_clamav_skips_only_scanning(
+    session_factory: sessionmaker[Session], file_settings: Settings, content: bytes, expected: str
+) -> None:
+    now = datetime(2026, 8, 1, tzinfo=UTC)
+    storage = FakeFileStorage()
+    _, upload_id = _seed_queued_upload(session_factory, storage, content=content, now=now)
+    scanner = FakeMalwareScanner(failure=AssertionError("Unexpected scan"))
+
+    result = process_upload(
+        session_factory,
+        upload_id=upload_id,
+        settings=file_settings.model_copy(update={"clamav_enabled": False}),
+        storage=storage,
+        scanner=scanner,
+        parser=DirectFileParser(),
+        now=now,
+    )
+
+    assert scanner.scan_count == 0
+    assert result == expected
+    assert bool(storage.canonical) == (expected == "succeeded")
+
+
 def test_pasted_text_asset_keeps_origin_and_card_stats(
     session_factory: sessionmaker[Session], file_settings: Settings
 ) -> None:
